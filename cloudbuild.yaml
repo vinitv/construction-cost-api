@@ -1,0 +1,69 @@
+# Google Cloud Build configuration for automated deployment
+steps:
+  # Build the Docker image
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-f'
+      - 'Dockerfile.cloud'
+      - '-t'
+      - 'gcr.io/$PROJECT_ID/repair-cost-api:$SHORT_SHA'
+      - '-t'
+      - 'gcr.io/$PROJECT_ID/repair-cost-api:latest'
+      - '.'
+
+  # Push the Docker image to Container Registry
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - 'gcr.io/$PROJECT_ID/repair-cost-api:$SHORT_SHA'
+
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - 'gcr.io/$PROJECT_ID/repair-cost-api:latest'
+
+  # Deploy to Cloud Run
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: 'gcloud'
+    args:
+      - 'run'
+      - 'deploy'
+      - 'repair-cost-api'
+      - '--image'
+      - 'gcr.io/$PROJECT_ID/repair-cost-api:$SHORT_SHA'
+      - '--region'
+      - '${_REGION}'
+      - '--platform'
+      - 'managed'
+      - '--allow-unauthenticated'
+      - '--port'
+      - '8080'
+      - '--memory'
+      - '1Gi'
+      - '--cpu'
+      - '1'
+      - '--max-instances'
+      - '10'
+      - '--set-env-vars'
+      - 'ENVIRONMENT=production'
+      - '--set-cloudsql-instances'
+      - '${_CLOUDSQL_INSTANCE}'
+      - '--set-env-vars'
+      - 'DATABASE_URL=postgresql://${_DB_USER}:${_DB_PASSWORD}@localhost:5432/${_DB_NAME}?host=/cloudsql/${_CLOUDSQL_INSTANCE}'
+
+# Substitutions for build variables
+substitutions:
+  _REGION: 'us-central1'
+  _CLOUDSQL_INSTANCE: '${PROJECT_ID}:${_REGION}:repair-cost-db'
+  _DB_NAME: 'repair_costs'
+  _DB_USER: 'repair_api'
+  _DB_PASSWORD: 'your-secure-password-here'
+
+# Build options
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: 'E2_HIGHCPU_8'
+
+# Timeout
+timeout: 1200s

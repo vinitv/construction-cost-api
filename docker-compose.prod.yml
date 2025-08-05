@@ -1,0 +1,39 @@
+# docker-compose.prod.yml
+version: '3.8'
+
+services:
+  repair-cost-api:
+    build: 
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=sqlite:///./data/repair_costs.db
+      - API_KEY_SECRET=${API_KEY_SECRET}
+      - ENVIRONMENT=production
+      - LOG_LEVEL=info
+      - WORKERS=4
+    volumes:
+      - ./data:/app/data  # Persist database
+      - ./logs:/app/logs  # Persist logs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Optional: Add nginx reverse proxy
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+      - ./ssl:/etc/ssl  # SSL certificates
+    depends_on:
+      - repair-cost-api
+    restart: unless-stopped
